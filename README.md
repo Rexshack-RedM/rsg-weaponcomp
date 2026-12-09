@@ -28,7 +28,7 @@ Weapon customisation for **RSG Framework** (RedM). Players place a portable guns
 - Database tables are created automatically on start
 - Optional job restriction and weapon blacklist
 - No ox_lib: notifications, callbacks, progress bars, text UI and locales all use rsg-core; targeting uses rsg-target
-- Fully translated through rsg-core JSON locales — notifications, NUI, prompts, component names and Discord logs: `en`, `de`, `el`, `es`, `fr`, `ja`, `nl`, `pl`, `pt-br`, `ro`, `ru`
+- Fully translated through rsg-core JSON locales — notifications, NUI, prompts, component names and Discord logs: `en`, `de`, `el`, `es`, `fr`, `ja`, `nl`, `pl`, `pt-br`, `ro`, `ru`, `zh-cn`, `zh-tw`
 
 ## Dependencies
 
