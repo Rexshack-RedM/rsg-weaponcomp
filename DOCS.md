@@ -1,4 +1,4 @@
-# rsg-weaponcomp – Technical Docs (v3.5.0)
+# rsg-weaponcomp – Technical Docs (v3.5.2)
 
 Weapon customisation for RSG Framework (RedM). Players place a portable gunsmith workbench, then use it to change parts, materials, engravings, tints and wraps on the weapon in their hands, with a live 3D preview. This document covers the architecture, data formats, every event, callback and command, configuration, security model and how to extend the script.
 
@@ -88,9 +88,9 @@ Load order (from `fxmanifest.lua`): `shared/config.lua` → `shared/utils.lua` �
 6. When the weapon is drawn later, `client/inhands.lua` re-applies the saved components (section 3.3).
 
 ### 3.3 Re-applying components
-`inhands.lua` polls the held weapon every 500 ms. When it changes (or on `/loadweapon`) it triggers `rsg-weaponcomp:client:reloadWeapon`, which:
+`inhands.lua` polls the held weapon(s) every 500 ms. When they change (including only the off-hand gun) or on `/loadweapon`, it triggers `rsg-weaponcomp:client:reloadWeapon`. When dual wielding, the steps below run once per hand (right, then left), each with that hand's serial from `rsg-weapons:EquippedWeapons()` and its own weapon object, so two pistols of the same model keep separate skins:
 1. fetches the saved components,
-2. removes every available component from the ped's weapon,
+2. removes every available component from that hand's weapon object,
 3. builds the loadout: saved parts plus the **factory part** (first list entry) for every structural slot (`BARREL`, `GRIP`, `SIGHT`, `CLIP`, `TUBE`, `MAG`, `STOCK`) that was not modified,
 4. applies the loadout in `WeaponComp.Priority` order, then re-applies finishes three more times because they sometimes do not stick on the first pass.
 
@@ -715,7 +715,7 @@ Support: https://rexshack.tebex.store
 
 ## Technical reference
 
-Generated from the source of **rsg-weaponcomp 3.5.1**. Names, arguments and defaults below are read straight from the code.
+Generated from the source of **rsg-weaponcomp 3.5.2**. Names, arguments and defaults below are read straight from the code.
 
 ### Dependencies
 

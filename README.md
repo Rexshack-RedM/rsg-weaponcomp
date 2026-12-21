@@ -130,6 +130,9 @@ The server handles all money, items and components:
 
 ## Changelog
 
+### 3.5.2
+- Fixed weapon skins showing incorrectly when dual wielding two customised pistols.
+
 ### 3.5.0
 - Database tables are created automatically on start (`Config.AutoDatabase`); `installation/database.sql` is kept for manual installs and now includes the new table and columns
 - New: undo / redo, compare, revert, purchase confirmation (total, discount, balance after, materials)

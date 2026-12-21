@@ -7,21 +7,61 @@ local function isArmed(wHash)
     return wHash and wHash ~= 0 and wHash ~= UNARMED
 end
 
-local function attachComponent(ped, compHash, wHash)
+--- Guns currently held, one entry per hand: { slot, serial, hash, entity }.
+--- Dual wielding two pistols (even the same model) gives two entries, each with its own weapon object,
+--- so a skin is never applied to, or cleared from, the wrong gun.
+local function getHeldGuns(ped)
+    local guns = {}
+    local equipped = exports['rsg-weapons']:EquippedWeapons() or {}
+    for _, v in ipairs(equipped) do
+        local ent = GetCurrentPedWeaponEntityIndex(ped, v.slot)
+        local obj = ent and ent ~= 0 and GetObjectIndexFromEntityIndex(ent) or 0
+        if obj ~= 0 and DoesEntityExist(obj) then
+            guns[#guns + 1] = { slot = v.slot, serial = v.id, hash = v.hash or joaat(v.name), entity = obj }
+        end
+    end
+    if #guns == 0 then
+        -- not tracked by rsg-weapons (bows, melee, rifles): the single held weapon, looked up by hash as before
+        local wHash = GetPedCurrentHeldWeapon(ped)
+        if isArmed(wHash) then
+            local ent = GetCurrentPedWeaponEntityIndex(ped, 0)
+            local obj = ent and ent ~= 0 and GetObjectIndexFromEntityIndex(ent) or 0
+            guns[1] = { slot = 0, serial = exports['rsg-weapons']:weaponInHands()[wHash] or tostring(wHash), hash = wHash, entity = obj }
+        end
+    end
+    return guns
+end
+
+local function gunsSignature(guns)
+    local parts = {}
+    for _, g in ipairs(guns) do parts[#parts + 1] = g.slot .. ':' .. tostring(g.serial) end
+    return table.concat(parts, '|')
+end
+
+local function attachComponent(ped, gun, compHash)
     if compHash == 0 then return end
     local mdl = GetWeaponComponentTypeModel(compHash)
     local loaded = mdl and mdl ~= 0 and pcall(RSGCore.Functions.RequestModel, mdl, 1000)
 
-    GiveWeaponComponentToEntity(ped, compHash, wHash, true)
-    ApplyShopItemToPed(ped, compHash, true, true, true)
+    if gun.entity and gun.entity ~= 0 then
+        GiveWeaponComponentToEntity(gun.entity, compHash, gun.hash, true)
+    else
+        GiveWeaponComponentToEntity(ped, compHash, gun.hash, true)
+    end
+    -- ApplyShopItemToPed is ped-wide and cannot target a hand, so only use it for the right-hand gun
+    if gun.slot == 0 then ApplyShopItemToPed(ped, compHash, true, true, true) end
 
     if loaded then SetModelAsNoLongerNeeded(mdl) end
 end
 
-local function clearAllComponents(ped, wHash, available)
+local function clearAllComponents(ped, gun, available)
     for _, list in pairs(available) do
         for _, comp in ipairs(list) do
-            RemoveWeaponComponentFromPed(ped, joaat(comp), wHash)
+            if gun.entity and gun.entity ~= 0 then
+                RemoveWeaponComponentFromWeaponObject(gun.entity, joaat(comp))
+            elseif gun.slot == 0 then
+                RemoveWeaponComponentFromPed(ped, joaat(comp), gun.hash)
+            end
         end
     end
 end
@@ -40,14 +80,46 @@ local function buildLoadout(available, saved)
     return loadout
 end
 
-local function applyLoadout(ped, wHash, loadout, finishesOnly)
+local function applyLoadout(ped, gun, loadout, finishesOnly)
     for _, cat in ipairs(WeaponComp.SortedKeys(loadout)) do
         if not finishesOnly or WeaponComp.Priority(cat) >= 20 then
-            attachComponent(ped, joaat(loadout[cat]), wHash)
+            attachComponent(ped, gun, joaat(loadout[cat]))
             if WeaponComp.Priority(cat) >= 20 then Wait(25) end
         end
     end
     Citizen.InvokeNative(0x76A18844E743BF91, ped) -- refresh ped visuals
+end
+
+local function stillHeld(ped, gun)
+    local ent = GetCurrentPedWeaponEntityIndex(ped, gun.slot)
+    if gun.entity == 0 then return GetPedCurrentHeldWeapon(ped) == gun.hash end
+    return ent and ent ~= 0 and GetObjectIndexFromEntityIndex(ent) == gun.entity or false
+end
+
+local function reloadGun(ped, gun, force)
+    local weaponName = GetWeaponNameFromHash(gun.hash)
+    local p = promise.new()
+    RSGCore.Functions.TriggerCallback('rsg-weaponcomp:server:getPlayerWeaponComponents', function(result)
+        p:resolve(result)
+    end, gun.serial, weaponName)
+    local result = Citizen.Await(p)
+
+    local saved = result and result.components or {}
+    if (not next(saved) and not force) or not stillHeld(ped, gun) or not HasPedGotWeapon(ped, gun.hash, false, false) then return end
+
+    local available = GetAvailableComponents(weaponName, gun.hash)
+    local loadout = buildLoadout(available, saved)
+
+    clearAllComponents(ped, gun, available)
+    Wait(150)
+    applyLoadout(ped, gun, loadout)
+
+    -- finishes sometimes don't stick on the first pass; re-apply them a few times
+    for _ = 1, 3 do
+        Wait(500)
+        if not stillHeld(ped, gun) then break end
+        applyLoadout(ped, gun, loadout, true)
+    end
 end
 
 --- force = true re-applies even when nothing is saved (after a reset, to strip old parts)
@@ -56,53 +128,31 @@ AddEventHandler('rsg-weaponcomp:client:reloadWeapon', function(force)
     reloadingWeapon = true
 
     local ped = PlayerPedId()
-    local wHash = GetPedCurrentHeldWeapon(ped)
-    if not isArmed(wHash) then reloadingWeapon = false return end
+    if not isArmed(GetPedCurrentHeldWeapon(ped)) then reloadingWeapon = false return end
 
-    Wait(500) -- let rsg-weapons finish registering the weapon
-    if GetPedCurrentHeldWeapon(ped) ~= wHash then reloadingWeapon = false return end
-
-    local weaponName = GetWeaponNameFromHash(wHash)
-    local serial = exports['rsg-weapons']:weaponInHands()[wHash] or tostring(wHash)
-
-    RSGCore.Functions.TriggerCallback('rsg-weaponcomp:server:getPlayerWeaponComponents', function(result)
-        local saved = result and result.components or {}
-        if (not next(saved) and not force) or GetPedCurrentHeldWeapon(ped) ~= wHash or not HasPedGotWeapon(ped, wHash, false, false) then
-            reloadingWeapon = false
-            return
-        end
-
-        local available = GetAvailableComponents(weaponName, wHash)
-        local loadout = buildLoadout(available, saved)
-
-        clearAllComponents(ped, wHash, available)
-        Wait(150)
-        applyLoadout(ped, wHash, loadout)
-
-        -- finishes sometimes don't stick on the first pass; re-apply them a few times
-        for _ = 1, 3 do
-            Wait(500)
-            if GetPedCurrentHeldWeapon(ped) ~= wHash then break end
-            applyLoadout(ped, wHash, loadout, true)
-        end
-        reloadingWeapon = false
-    end, serial, weaponName)
+    Wait(500) -- let rsg-weapons finish registering the weapon(s)
+    -- right hand first, then left hand, each with its own serial and weapon object
+    for _, gun in ipairs(getHeldGuns(ped)) do
+        reloadGun(ped, gun, force)
+    end
+    reloadingWeapon = false
 end)
 RegisterNetEvent('rsg-weaponcomp:client:reloadWeapon')
 
--- Re-apply components whenever the held weapon changes
+-- Re-apply components whenever the held weapon(s) change, including the off-hand gun of a dual wield
 CreateThread(function()
-    local lastWeapon
+    local lastSig
     while true do
         Wait(500)
-        local current = GetPedCurrentHeldWeapon(PlayerPedId())
-        if isArmed(current) then
-            if current ~= lastWeapon then
-                lastWeapon = current
+        local ped = PlayerPedId()
+        if isArmed(GetPedCurrentHeldWeapon(ped)) then
+            local sig = gunsSignature(getHeldGuns(ped))
+            if sig ~= lastSig then
+                lastSig = sig
                 TriggerEvent('rsg-weaponcomp:client:reloadWeapon')
             end
         else
-            lastWeapon = nil
+            lastSig = nil
         end
     end
 end)
@@ -141,10 +191,13 @@ local function toggleScope(equip)
     RSGCore.Functions.TriggerCallback(cbName, function(success)
         if not success or GetPedCurrentHeldWeapon(ped) ~= wHash then return end
         playScopeAnim(ped)
+        local ent = GetCurrentPedWeaponEntityIndex(ped, 0)
+        local heldEntity = ent and ent ~= 0 and GetObjectIndexFromEntityIndex(ent) or 0
         if equip then
-            attachComponent(ped, joaat(scopeName), wHash)
+            attachComponent(ped, { slot = 0, hash = wHash, entity = heldEntity }, joaat(scopeName))
         else
-            RemoveWeaponComponentFromPed(ped, joaat(scopeName), wHash)
+            if heldEntity ~= 0 then RemoveWeaponComponentFromWeaponObject(heldEntity, joaat(scopeName))
+            else RemoveWeaponComponentFromPed(ped, joaat(scopeName), wHash) end
         end
         RSGCore.Functions.Notify({ title = locale('ui_notify_title'), type = 'success', description = locale(equip and 'cl_scope_equipped_ok' or 'cl_scope_removed_ok') })
     end, serial)
