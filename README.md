@@ -130,6 +130,10 @@ The server handles all money, items and components:
 
 ## Changelog
 
+### 3.5.3
+- Fixed bought parts (stock tints, magazines) not showing on the held weapon.
+- Fixed weapons that could no longer be customised because of a saved part that is no longer offered for them.
+
 ### 3.5.2
 - Fixed weapon skins showing incorrectly when dual wielding two customised pistols.
 

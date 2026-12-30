@@ -81,6 +81,15 @@ function GetWeaponNameFromHash(hash)
     return Citizen.InvokeNative(0x89CF5FF3D363311E, hash, Citizen.ResultAsString())
 end
 
+--- Serial of the held gun. With two pistols of one model weaponInHands() only knows the last one equipped,
+--- so the right-hand slot is checked first.
+function GetHeldSerial(wHash)
+    for _, v in ipairs(exports['rsg-weapons']:EquippedWeapons() or {}) do
+        if v.slot == 0 and (v.hash - wHash) % 4294967296 == 0 then return v.id end
+    end
+    return exports['rsg-weapons']:weaponInHands()[wHash]
+end
+
 local function cloneTable(t)
     local copy = {}
     for k, v in pairs(t) do copy[k] = v end
@@ -800,7 +809,8 @@ RegisterNUICallback('purchase', function(_, cb)
     end
 
     local data = currentWeaponData
-    local comps = cloneTable(selectedCache)
+    local comps = cloneTable(data.hidden or {})
+    for cat, comp in pairs(selectedCache) do comps[cat] = comp end
     exitCustomisation()
     TriggerServerEvent('rsg-weaponcomp:server:purchase', data.serial, data.wHash, data.weaponName, comps)
 end)
@@ -809,10 +819,12 @@ RegisterNUICallback('resetWeapon', function(_, cb)
     cb('ok')
     if not currentWeaponData then return end
 
-    if not next(baselineCache) then
+    local installed = cloneTable(currentWeaponData.hidden or {}) -- a reset clears everything, as the server prices it
+    for cat, comp in pairs(baselineCache) do installed[cat] = comp end
+    if not next(installed) then
         return RSGCore.Functions.Notify({ title = locale('ui_notify_title'), description = locale('cl_notify_12'), type = 'error' })
     end
-    local removePrice = discounted(WeaponComp.ChangePrice(baselineCache, {}))
+    local removePrice = discounted(WeaponComp.ChangePrice(installed, {}))
     if not canAfford(removePrice) then return notifyNotEnoughMoney(removePrice) end
 
     local data = currentWeaponData
@@ -1016,7 +1028,8 @@ local function startCustomisation(propid, wHash, serial, weaponName)
     startCamOnWeapon(wepObj, Config.distFov or 75.0)
     startPromptThread()
 
-    local comps, order = GetAvailableComponents(weaponName, wHash)
+    local all, allOrder = GetAvailableComponents(weaponName, wHash)
+    local comps, order = PartStore.FilterOffered(wHash, all, allOrder)
     currentWeaponData = { weaponName = weaponName, wHash = wHash, serial = serial, propid = propid, comps = comps, dirt = dirt }
     selectedCache, baselineCache = {}, {}
     history, redoStack, comparing, compareSaved = {}, {}, false, nil
@@ -1030,7 +1043,21 @@ local function startCustomisation(propid, wHash, serial, weaponName)
                 xp = result and tonumber(result.xp) or 0,
                 identity = result and result.identity or { name = '', engraving = '' },
             }
-            applyComponents(wepObj, wHash, comps, result and result.components or {})
+            local saved = result and result.components or {}
+            applyComponents(wepObj, wHash, comps, saved)
+            -- parts bought earlier that this gun can't show: not listed, but kept as they are so nobody pays to lose them
+            -- (only while still offered for the weapon: the server rejects the whole purchase otherwise)
+            currentWeaponData.hidden = {}
+            for cat, comp in pairs(saved) do
+                if selectedCache[cat] ~= comp then
+                    for _, option in ipairs(all[cat] or {}) do
+                        if option == comp then
+                            currentWeaponData.hidden[cat] = comp
+                            break
+                        end
+                    end
+                end
+            end
             openWeaponUI(weaponName, wHash, serial, comps, order)
         end
         isBusy = false
@@ -1047,7 +1074,7 @@ local function onUseGunsmith(propid)
     end
 
     local weaponType = GetWeaponType(wHash)
-    local serial = exports['rsg-weapons']:weaponInHands()[wHash]
+    local serial = GetHeldSerial(wHash)
     if not serial then
         if weaponType ~= 'GROUP_BOW' and weaponType ~= 'MELEE_BLADE' then
             return RSGCore.Functions.Notify({ title = locale('cl_notify_13'), description = locale('cl_no_serial'), type = 'error' })
