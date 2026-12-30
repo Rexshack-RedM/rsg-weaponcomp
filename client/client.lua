@@ -1028,7 +1028,8 @@ local function startCustomisation(propid, wHash, serial, weaponName)
     startCamOnWeapon(wepObj, Config.distFov or 75.0)
     startPromptThread()
 
-    local comps, order = PartStore.FilterOffered(wHash, GetAvailableComponents(weaponName, wHash))
+    local all, allOrder = GetAvailableComponents(weaponName, wHash)
+    local comps, order = PartStore.FilterOffered(wHash, all, allOrder)
     currentWeaponData = { weaponName = weaponName, wHash = wHash, serial = serial, propid = propid, comps = comps, dirt = dirt }
     selectedCache, baselineCache = {}, {}
     history, redoStack, comparing, compareSaved = {}, {}, false, nil
@@ -1045,9 +1046,17 @@ local function startCustomisation(propid, wHash, serial, weaponName)
             local saved = result and result.components or {}
             applyComponents(wepObj, wHash, comps, saved)
             -- parts bought earlier that this gun can't show: not listed, but kept as they are so nobody pays to lose them
+            -- (only while still offered for the weapon: the server rejects the whole purchase otherwise)
             currentWeaponData.hidden = {}
             for cat, comp in pairs(saved) do
-                if selectedCache[cat] ~= comp then currentWeaponData.hidden[cat] = comp end
+                if selectedCache[cat] ~= comp then
+                    for _, option in ipairs(all[cat] or {}) do
+                        if option == comp then
+                            currentWeaponData.hidden[cat] = comp
+                            break
+                        end
+                    end
+                end
             end
             openWeaponUI(weaponName, wHash, serial, comps, order)
         end

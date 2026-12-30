@@ -2,6 +2,16 @@
 
 All notable changes to rsg-weaponcomp. Newest first.
 
+## 3.5.3
+
+### Fixed
+- Bought parts such as stock tints and magazines showed on the bench but not on the held gun. Each part is now stored in its own slot on the carried weapon, including slots that belong to another part.
+- A weapon saved with a part that is no longer offered for it (for example a cylinder material on a Volcanic pistol) can be customised again. The old part is dropped free of charge on the next purchase instead of the purchase being rejected and logged as a security alert.
+- The factory part always stays first in its bench category, so a paid part can't be mistaken for the free one.
+
+### Documentation
+- `DOCS.md`: added the `/weaponparts` command.
+
 ## 3.5.2
 
 ### Fixed

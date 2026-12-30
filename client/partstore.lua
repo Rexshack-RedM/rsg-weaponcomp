@@ -172,6 +172,11 @@ function PartStore.FilterOffered(weaponHash, comps, order)
         for _, name in ipairs(comps[entry.cat]) do
             if fits(name) then list[#list + 1] = name end
         end
+        -- the first option is the free factory part: keep it first, or a paid part would be taken for it
+        local first = comps[entry.cat][1]
+        if #list > 0 and WeaponComp.IsFactoryCategory(entry.cat) and list[1] ~= first then
+            table.insert(list, 1, first)
+        end
         if #list > 0 then
             keptComps[entry.cat] = list
             keptOrder[#keptOrder + 1] = entry

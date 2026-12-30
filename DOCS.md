@@ -1,4 +1,4 @@
-# rsg-weaponcomp – Technical Docs (v3.5.2)
+# rsg-weaponcomp – Technical Docs (v3.5.3)
 
 Weapon customisation for RSG Framework (RedM). Players place a portable gunsmith workbench, then use it to change parts, materials, engravings, tints and wraps on the weapon in their hands, with a live 3D preview. This document covers the architecture, data formats, every event, callback and command, configuration, security model and how to extend the script.
 
@@ -341,6 +341,7 @@ Names come from the `Config.Command*` options. The first four (and the scope com
 | `/removeworkbench [id]` | `RSGCore.Commands.Add` (`AdminPermission`) | Remove a workbench by `gunsiteid`, or the nearest one within 5 m. The item is not returned |
 | `/scope` | `RegisterCommand` (client) | Mount the saved scope |
 | `/unscope` | `RegisterCommand` (client) | Remove the mounted scope |
+| `/weaponparts` | `RegisterCommand` (client) | Print to F8 the held weapon's parts: bought and mounted, bought but not mounted, or factory. Fixed name, no config option |
 
 ### 6.5 Items
 Add these to `rsg-core/shared/items.lua` (or change the config names):
@@ -715,7 +716,7 @@ Support: https://rexshack.tebex.store
 
 ## Technical reference
 
-Generated from the source of **rsg-weaponcomp 3.5.2**. Names, arguments and defaults below are read straight from the code.
+Generated from the source of **rsg-weaponcomp 3.5.3**. Names, arguments and defaults below are read straight from the code.
 
 ### Dependencies
 

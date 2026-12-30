@@ -359,7 +359,7 @@ RegisterNetEvent('rsg-weaponcomp:server:purchase', function(serial, wHash, weapo
         return
     end
 
-    local current = sanitizeComponents(item.info.componentshash) or {}
+    local current = sanitizeComponents(item.info.componentshash, item.name) or {} -- parts no longer offered are dropped free of charge
     local price, changed = WeaponComp.ChangePrice(current, newComps)
     if not changed then
         notify(src, locale('ui_notify_title'), locale('cl_notify_10'), 'error')
@@ -397,7 +397,7 @@ RegisterNetEvent('rsg-weaponcomp:server:reset', function(serial, wHash, weaponNa
         return
     end
 
-    local current = sanitizeComponents(item.info.componentshash) or {}
+    local current = sanitizeComponents(item.info.componentshash, item.name) or {} -- parts no longer offered are dropped free of charge
     if not next(current) then
         notify(src, locale('ui_notify_title'), locale('cl_notify_12'), 'error')
         return
